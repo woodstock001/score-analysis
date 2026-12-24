@@ -27,6 +27,7 @@ create table if not exists public.exams (
   student_id  uuid not null references public.students(id) on delete cascade,
   name        text not null,
   type        text,
+  kind        text default 'full',
   date        date,
   grade       int,
   semester    text,

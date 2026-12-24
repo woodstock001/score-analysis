@@ -23,13 +23,17 @@ const UI = {
   searchQ: '',
   trendSubject: 'total',
   _trendSeries: null,
+  _trendTotalSeries: null,
   _trendLimit: 0,
+  entryKind: 'full',
+  entrySubject: 'yuwen',
 
   setTab(t) { this.tab = t; this.render(); window.scrollTo({ top: 0, behavior: 'instant' }); },
 
   // ── 得分率走势（总分 / 单科切换） ──
   trendCard(tr, limit) {
     this._trendSeries = tr.series;
+    this._trendTotalSeries = tr.totalSeries || tr.series;
     this._trendLimit = limit || 0;
     const code = this.trendSubject || 'total';
     const codes = new Set(tr.series.flatMap(x => x.items.map(i => i.subject)));
@@ -47,7 +51,8 @@ const UI = {
   },
 
   trendPoints(series, code) {
-    const rows = this._trendLimit ? series.slice(-this._trendLimit) : series;
+    const src = code === 'total' ? (this._trendTotalSeries || series) : series;
+    const rows = this._trendLimit ? src.slice(-this._trendLimit) : src;
     return rows.map(s => {
       let v = null;
       if (code === 'total') v = s.rate != null ? s.rate * 100 : null;
@@ -161,10 +166,18 @@ const UI = {
 
     const scoresByExam = {};
     exams.forEach(e => scoresByExam[e.id] = DB.scoresOf(e.id));
-    const last = exams[exams.length - 1];
+    const tr = A.trend(exams, scoresByExam);
+    const fullExams = exams.filter(e => (e.kind || 'full') !== 'single');
+    const last = fullExams[fullExams.length - 1];
+    if (!last) {
+      return `<div class="card">
+        <div class="card-h"><h3>还没有综合考试</h3><div class="spacer"></div><span class="tag warn">仅单科</span></div>
+        <div class="note info"><span>ℹ️</span><span>目前只录了单科小测。总分、外推中考和目标差距要等综合考试（期中/期末/月考等多科）才能算，先看下面的单科走势。</span></div>
+        ${this.trendCard(tr, 8)}
+      </div>`;
+    }
     const st = A.exam(last, scoresByExam[last.id]);
     const tg = A.targets(st, DB.targetsOf(stu.id));
-    const tr = A.trend(exams, scoresByExam);
     const struct = A.structure(st);
     const alerts = [
       ...tr.alerts,
@@ -277,7 +290,14 @@ const UI = {
     const bySub = {};
     existing.forEach(s => bySub[s.subject] = s);
 
-    const subjRows = subjects.map(s => this.subjectRow(s, bySub[s.code] || {}, lastFull)).join('');
+    const kind = editing ? (editing.kind || 'full') : (this.entryKind || 'full');
+    const singleCode = editing
+      ? (existing[0]?.subject || subjects[0]?.code || 'yuwen')
+      : (this.entrySubject || subjects[0]?.code || 'yuwen');
+    const renderList = kind === 'single'
+      ? [subjects.find(s => s.code === singleCode) || subjects[0]].filter(Boolean)
+      : subjects;
+    const subjRows = renderList.map(s => this.subjectRow(s, bySub[s.code] || {}, lastFull)).join('');
 
     return `
       <div class="card">
@@ -297,6 +317,17 @@ const UI = {
           <div class="field"><label>日期</label>
             <input class="inp" type="date" id="examDate" value="${editing?.date || new Date().toISOString().slice(0, 10)}"></div>
         </div>
+        <div class="grid2">
+          <div class="field"><label>考试性质</label>
+            <select class="inp" id="examKind" data-act="kindChange">
+              <option value="full" ${kind === 'full' ? 'selected' : ''}>综合考试（多科，计入总分）</option>
+              <option value="single" ${kind === 'single' ? 'selected' : ''}>单科考试（一科，只入单科）</option>
+            </select></div>
+          <div class="field" id="examSubjectWrap" style="${kind === 'single' ? '' : 'display:none'}"><label>考试科目</label>
+            <select class="inp" id="examSubject" data-act="kindChange">
+              ${subjects.map(s => `<option value="${s.code}" ${singleCode === s.code ? 'selected' : ''}>${s.name}</option>`).join('')}
+            </select></div>
+        </div>
         <div class="grid3">
           <div class="field"><label>年级</label>
             <select class="inp" id="examGrade" data-act="gradeChange">
@@ -312,8 +343,8 @@ const UI = {
       </div>
 
       <div class="card">
-        <div class="card-h"><h3>各科成绩</h3><div class="spacer"></div>
-          <span class="tiny muted">只填有成绩的科目</span></div>
+        <div class="card-h"><h3 id="subjTitle">${kind === 'single' ? '本科成绩' : '各科成绩'}</h3><div class="spacer"></div>
+          <span class="tiny muted">${kind === 'single' ? '单科考试只填这一科' : '只填有成绩的科目'}</span></div>
         ${grade === 9 ? '<div class="note info" style="margin-bottom:10px"><span>ℹ️</span><span>地理、生物已在初二结业，不在本次录入范围；需要补录就把年级切到 8 年级。</span></div>' : ''}
         <div id="subjArea">${subjRows}</div>
       </div>
@@ -387,6 +418,7 @@ const UI = {
     return {
       name: g('examName').trim(),
       type: g('examType'),
+      kind: g('examKind') || 'full',
       date: g('examDate'),
       grade: g('examGrade'),
       semester: g('examSemester'),
@@ -403,6 +435,7 @@ const UI = {
     const v = this.readEntry();
     if (!v.name) { this.toast('先填考试名称'); return; }
     if (!v.rows.length) { this.toast('至少填一科成绩'); return; }
+    if (v.kind === 'single' && v.rows.length !== 1) { this.toast('单科考试只能填一科成绩'); return; }
 
     const { rows, ...examFields } = v;
     const payload = { ...examFields, studentId: stu.id };
@@ -429,20 +462,46 @@ const UI = {
   },
 
   // ══════════ 分析 ══════════
+  viewSingleExam(exams, cur, st, tr) {
+    const sel = `<select class="inp" data-act="selectExam" style="width:auto;display:inline-block;padding:7px 10px;font-size:13px">
+      ${exams.slice().reverse().map(e => `<option value="${e.id}" ${e.id === cur.id ? 'selected' : ''}>${esc(e.name)}${(e.kind || 'full') === 'single' ? ' [单科]' : ''} · ${e.date}</option>`).join('')}
+    </select>`;
+    const blocks = st.items.map(it => `
+      <div class="kpis" style="grid-template-columns:repeat(2,1fr)">
+        <div class="kpi"><div class="k">${esc(it.name)}</div><div class="v">${n1(it.raw)}<small>/${intf(it.full)}</small></div></div>
+        <div class="kpi"><div class="k">得分率</div><div class="v">${p1(it.rate * 100)}</div></div>
+        <div class="kpi"><div class="k">班级排名</div><div class="v">${it.classRank != null ? '第' + it.classRank + '名' : '—'}</div></div>
+        <div class="kpi"><div class="k">年级排名</div><div class="v">${it.gradeRank != null ? '第' + it.gradeRank + '名' : '—'}</div></div>
+      </div>`).join('');
+    if (st.items[0] && (!this.trendSubject || this.trendSubject === 'total')) this.trendSubject = st.items[0].subject;
+    return `
+      <div class="card">
+        <div class="card-h"><h3>${esc(cur.name)}</h3><div class="spacer"></div><span class="tag warn">单科</span></div>
+        <div style="margin-bottom:14px">${sel}</div>
+        ${blocks}
+        <div class="note info" style="margin-top:14px"><span>ℹ️</span><span>单科考试只计入该科走势，不参与总分、外推中考和目标差距。</span></div>
+      </div>
+      ${this.trendCard(tr, 0)}`;
+  },
+
   viewAnalysis(stu) {
     const exams = DB.examsOf(stu.id);
     if (!exams.length) {
       return `<div class="card"><div class="empty"><div class="ico">📊</div>
         <p>还没有数据</p><button class="btn primary" data-act="tab" data-tab="entry">先录一次</button></div></div>`;
     }
-    const cur = exams.find(e => e.id === this.examId) || exams[exams.length - 1];
+    const fullExams = exams.filter(e => (e.kind || 'full') !== 'single');
+    const picked = exams.find(e => e.id === this.examId);
+    const cur = picked || fullExams[fullExams.length - 1] || exams[exams.length - 1];
     this.examId = cur.id;
 
     const scoresByExam = {};
     exams.forEach(e => scoresByExam[e.id] = DB.scoresOf(e.id));
     const st = A.exam(cur, scoresByExam[cur.id]);
-    const tg = A.targets(st, DB.targetsOf(stu.id));
     const tr = A.trend(exams, scoresByExam);
+    if ((cur.kind || 'full') === 'single') return this.viewSingleExam(exams, cur, st, tr);
+
+    const tg = A.targets(st, DB.targetsOf(stu.id));
     const struct = A.structure(st);
     const alerts = [
       ...tr.alerts,
@@ -450,7 +509,7 @@ const UI = {
     ];
 
     const sel = `<select class="inp" data-act="selectExam" style="width:auto;display:inline-block;padding:7px 10px;font-size:13px">
-      ${exams.slice().reverse().map(e => `<option value="${e.id}" ${e.id === cur.id ? 'selected' : ''}>${esc(e.name)} · ${e.date}</option>`).join('')}
+      ${exams.slice().reverse().map(e => `<option value="${e.id}" ${e.id === cur.id ? 'selected' : ''}>${esc(e.name)}${(e.kind || 'full') === 'single' ? ' [单科]' : ''} · ${e.date}</option>`).join('')}
     </select>`;
 
     // 学科条形

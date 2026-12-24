@@ -273,7 +273,9 @@ const Cloud = {
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (!res.ok) {
       const msg = data?.msg || data?.message || data?.error_description || res.status + ' ' + res.statusText;
-      throw new Error(msg);
+      const err = new Error(msg);
+      err.code = data?.code || res.status;
+      throw err;
     }
     return data;
   },
@@ -370,6 +372,7 @@ const Cloud = {
         class_size: e.classSize, grade_size: e.gradeSize, class_rank: e.classRank, grade_rank: e.gradeRank,
         class_avg: e.classAvg, grade_avg: e.gradeAvg, note: e.note
       }));
+      const examsNoKind = () => exams.map(({ kind, ...rest }) => rest);
       const scores = DB.data.scores.map(s => ({
         id: s.id, user_id: uid, exam_id: s.examId, subject: s.subject, raw: s.raw, full_score: s.full,
         grade: s.grade, a_paper: s.aPaper, a_full: s.aFull, b_paper: s.bPaper, b_full: s.bFull,
@@ -386,7 +389,15 @@ const Cloud = {
         }
       };
       await ins('students', students);
-      await ins('exams', exams);
+      try {
+        await ins('exams', exams);
+      } catch (e) {
+        // 云端 exams 表还没加 kind 列时降级推送，避免同步整体失败
+        if (String(e.code) === '42703' || /kind/i.test(e.message || '')) {
+          await ins('exams', examsNoKind());
+          this.kindMissing = true;
+        } else { throw e; }
+      }
       await ins('scores', scores);
       await ins('targets', targets);
       DB.data.settings.lastSync = new Date().toISOString();

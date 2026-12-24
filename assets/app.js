@@ -272,6 +272,16 @@ document.addEventListener('change', async (e) => {
     UI.render();
   } else if (act === 'gradeChange') {
     rebuildSubjects(el.value);
+  } else if (act === 'kindChange') {
+    const kind = document.getElementById('examKind')?.value || 'full';
+    UI.entryKind = kind;
+    const wrap = document.getElementById('examSubjectWrap');
+    if (wrap) wrap.style.display = kind === 'single' ? '' : 'none';
+    const title = document.getElementById('subjTitle');
+    if (title) title.textContent = kind === 'single' ? '本科成绩' : '各科成绩';
+    const code = document.getElementById('examSubject')?.value || null;
+    UI.entrySubject = code;
+    rebuildSubjects(null, kind, code);
   } else if (act === 'autoSync') {
     DB.data.settings.autoSync = el.checked;
     DB.save();
@@ -301,7 +311,10 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-function rebuildSubjects(grade) {
+function rebuildSubjects(grade, kind, onlyCode) {
+  if (grade == null || grade === '') grade = document.getElementById('examGrade')?.value;
+  if (kind == null) kind = document.getElementById('examKind')?.value || 'full';
+  if (onlyCode == null) onlyCode = document.getElementById('examSubject')?.value || null;
   const old = {};
   document.querySelectorAll('#subjArea .subj-row').forEach(row => {
     const c = row.dataset.subject;
@@ -320,7 +333,12 @@ function rebuildSubjects(grade) {
   const lastFull = DB.data.settings.lastFull || {};
   const area = document.getElementById('subjArea');
   if (!area) return;
-  area.innerHTML = subjectsOfGrade(Number(grade))
+  let list = subjectsOfGrade(Number(grade));
+  if (kind === 'single') {
+    const one = list.find(s => s.code === onlyCode) || list[0];
+    list = one ? [one] : [];
+  }
+  area.innerHTML = list
     .map(s => UI.subjectRow(s, old[s.code] || {}, lastFull))
     .join('');
 }

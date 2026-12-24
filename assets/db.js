@@ -107,6 +107,7 @@ const DB = {
       studentId: e.studentId,
       name: e.name || '',
       type: e.type || '月考',
+      kind: e.kind === 'single' ? 'single' : 'full',
       date: e.date || new Date().toISOString().slice(0, 10),
       grade: Number(e.grade) || 7,
       semester: e.semester || '上学期',
@@ -364,6 +365,7 @@ const Cloud = {
       }));
       const exams = DB.data.exams.map(e => ({
         id: e.id, user_id: uid, student_id: e.studentId, name: e.name, type: e.type,
+        kind: e.kind || 'full',
         date: e.date, grade: e.grade, semester: e.semester,
         class_size: e.classSize, grade_size: e.gradeSize, class_rank: e.classRank, grade_rank: e.gradeRank,
         class_avg: e.classAvg, grade_avg: e.gradeAvg, note: e.note
@@ -411,7 +413,8 @@ const Cloud = {
       school: s.school, className: s.class_name, status: s.status
     }));
     DB.data.exams = exams.map(e => ({
-      id: e.id, studentId: e.student_id, name: e.name, type: e.type, date: e.date, grade: e.grade,
+      id: e.id, studentId: e.student_id, name: e.name, type: e.type, kind: e.kind || 'full',
+      date: e.date, grade: e.grade,
       semester: e.semester, classSize: e.class_size, gradeSize: e.grade_size,
       classRank: e.class_rank, gradeRank: e.grade_rank, classAvg: e.class_avg, gradeAvg: e.grade_avg, note: e.note
     }));

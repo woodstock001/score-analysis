@@ -71,6 +71,7 @@ const A = {
       exam, items, totalRaw: sumRaw, totalFull: sumFull, totalRate,
       zkCovered, zkEarned, coverage, predicted, confidence,
       imbalance, hasClassAvg,
+      kind: exam.kind || 'full',
       classRank: exam.classRank || null, classSize: exam.classSize || null,
       gradeRank: exam.gradeRank || null, gradeSize: exam.gradeSize || null,
       classPercentile, gradePercentile,
@@ -102,12 +103,32 @@ const A = {
   trend(exams, scoresByExam) {
     const series = exams.map(e => {
       const st = this.exam(e, scoresByExam[e.id] || []);
-      return { exam: e, rate: st.totalRate, predicted: st.predicted, items: st.items };
+      return { exam: e, kind: e.kind || 'full', rate: st.totalRate, predicted: st.predicted, items: st.items };
     }).filter(p => p.rate != null);
 
-    if (!series.length) return { series: [], slope: null, volatility: null, drops: 0, alerts: [] };
+    // 单科考试不参与总分统计
+    const totalSeries = series.filter(p => p.kind !== 'single');
 
-    const ys = series.map(p => p.rate * 100);
+    // 单科连续下滑（用全部考试，含单科）
+    const subAlerts = [];
+    const codes = [...new Set(series.flatMap(s => s.items.map(i => i.subject)))];
+    codes.forEach(code => {
+      const vals = series.map(s => {
+        const it = s.items.find(i => i.subject === code);
+        return it ? it.rate : null;
+      });
+      const valid = vals.filter(v => v != null);
+      if (valid.length >= 3) {
+        let d = 0;
+        for (let i = valid.length - 1; i > 0; i--) {
+          if (valid[i] < valid[i - 1]) d++; else break;
+        }
+        if (d >= 3) subAlerts.push({ subject: code, name: SUBJECT_MAP[code]?.name || code, drops: d, level: 'red' });
+        else if (d === 2) subAlerts.push({ subject: code, name: SUBJECT_MAP[code]?.name || code, drops: d, level: 'yellow' });
+      }
+    });
+
+    const ys = totalSeries.map(p => p.rate * 100);
     const n = ys.length;
     let slope = null;
     if (n >= 2) {
@@ -130,32 +151,13 @@ const A = {
       if (ys[i] < ys[i - 1]) drops++; else break;
     }
 
-    // 单科连续下滑
-    const subAlerts = [];
-    const codes = [...new Set(series.flatMap(s => s.items.map(i => i.subject)))];
-    codes.forEach(code => {
-      const vals = series.map(s => {
-        const it = s.items.find(i => i.subject === code);
-        return it ? it.rate : null;
-      });
-      const valid = vals.filter(v => v != null);
-      if (valid.length >= 3) {
-        let d = 0;
-        for (let i = valid.length - 1; i > 0; i--) {
-          if (valid[i] < valid[i - 1]) d++; else break;
-        }
-        if (d >= 3) subAlerts.push({ subject: code, name: SUBJECT_MAP[code]?.name || code, drops: d, level: 'red' });
-        else if (d === 2) subAlerts.push({ subject: code, name: SUBJECT_MAP[code]?.name || code, drops: d, level: 'yellow' });
-      }
-    });
-
     const alerts = [];
     if (drops >= 3) alerts.push({ level: 'red', text: `总分得分率连续 ${drops} 次下降` });
     else if (drops === 2) alerts.push({ level: 'yellow', text: '总分得分率连续 2 次下降' });
     if (volatility != null && volatility > 6) alerts.push({ level: 'yellow', text: `成绩波动大（标准差 ${this.round(volatility)} 个百分点）` });
     if (slope != null && slope < -1) alerts.push({ level: 'red', text: `整体呈下滑趋势（每次约 ${this.round(slope)} 个百分点）` });
 
-    return { series, slope, volatility, drops, alerts, subAlerts };
+    return { series, totalSeries, slope, volatility, drops, alerts, subAlerts };
   },
 
   // 结构诊断

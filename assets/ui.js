@@ -298,6 +298,7 @@ const UI = {
       ? [subjects.find(s => s.code === singleCode) || subjects[0]].filter(Boolean)
       : subjects;
     const subjRows = renderList.map(s => this.subjectRow(s, bySub[s.code] || {}, lastFull)).join('');
+    const allExams = DB.examsOf(stu.id) || [];
 
     return `
       <div class="card">
@@ -307,6 +308,11 @@ const UI = {
           <span class="tag brand">${esc(stu.nickname || stu.name)}</span>
           ${editing ? '<span class="tag warn">编辑中</span>' : ''}
         </div>
+        ${!editing && allExams.length ? `<div class="field" style="margin-bottom:12px"><label>要改哪次考试？</label>
+          <select class="inp" data-act="editPick">
+            <option value="">— 不改，新录一次 —</option>
+            ${allExams.slice().reverse().map(e => `<option value="${e.id}">${esc(e.name)}${(e.kind || 'full') === 'single' ? ' [单科]' : ''} · ${e.date}</option>`).join('')}
+          </select></div>` : ''}
         <div class="field"><label>考试名称</label>
           <input class="inp" id="examName" placeholder="如：2026 秋季期中考试" value="${esc(editing?.name || '')}"></div>
         <div class="grid2">
@@ -476,7 +482,8 @@ const UI = {
     if (st.items[0] && (!this.trendSubject || this.trendSubject === 'total')) this.trendSubject = st.items[0].subject;
     return `
       <div class="card">
-        <div class="card-h"><h3>${esc(cur.name)}</h3><div class="spacer"></div><span class="tag warn">单科</span></div>
+        <div class="card-h"><h3>${esc(cur.name)}</h3><div class="spacer"></div><span class="tag warn">单科</span>
+          <button class="btn sm" data-act="editExam" data-id="${cur.id}">编辑</button></div>
         <div style="margin-bottom:14px">${sel}</div>
         ${blocks}
         <div class="note info" style="margin-top:14px"><span>ℹ️</span><span>单科考试只计入该科走势，不参与总分、外推中考和目标差距。</span></div>

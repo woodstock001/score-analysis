@@ -308,10 +308,10 @@ const UI = {
           <span class="tag brand">${esc(stu.nickname || stu.name)}</span>
           ${editing ? '<span class="tag warn">编辑中</span>' : ''}
         </div>
-        ${!editing && allExams.length ? `<div class="field" style="margin-bottom:12px"><label>要改哪次考试？</label>
+        ${allExams.length ? `<div class="field" style="margin-bottom:12px"><label>要改哪次考试？</label>
           <select class="inp" data-act="editPick">
             <option value="">— 不改，新录一次 —</option>
-            ${allExams.slice().reverse().map(e => `<option value="${e.id}">${esc(e.name)}${(e.kind || 'full') === 'single' ? ' [单科]' : ''} · ${e.date}</option>`).join('')}
+            ${allExams.slice().reverse().map(e => `<option value="${e.id}" ${editing && editing.id === e.id ? 'selected' : ''}>${esc(e.name)}${(e.kind || 'full') === 'single' ? ' [单科]' : ''} · ${e.date}</option>`).join('')}
           </select></div>` : ''}
         <div class="field"><label>考试名称</label>
           <input class="inp" id="examName" placeholder="如：2026 秋季期中考试" value="${esc(editing?.name || '')}"></div>

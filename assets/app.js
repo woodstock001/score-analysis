@@ -48,10 +48,6 @@ document.addEventListener('click', async (e) => {
       UI.tab = 'analysis';
       UI.render();
       break;
-    case 'editPick':
-      UI.entryId = el.value || null;
-      UI.render();
-      break;
 
     case 'deleteExam':
       if (confirm('删除这次考试？该次所有科目成绩会一起删除。')) {
@@ -274,6 +270,10 @@ document.addEventListener('change', async (e) => {
   } else if (act === 'selectExam') {
     UI.examId = el.value;
     UI.render();
+  } else if (act === 'editPick') {
+    UI.entryId = el.value || null;
+    UI.render();
+    window.scrollTo(0, 0);
   } else if (act === 'gradeChange') {
     rebuildSubjects(el.value);
   } else if (act === 'kindChange') {

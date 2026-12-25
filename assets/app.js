@@ -48,6 +48,10 @@ document.addEventListener('click', async (e) => {
       UI.tab = 'analysis';
       UI.render();
       break;
+    case 'editPick':
+      UI.entryId = el.value || null;
+      UI.render();
+      break;
 
     case 'deleteExam':
       if (confirm('删除这次考试？该次所有科目成绩会一起删除。')) {
